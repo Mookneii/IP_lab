@@ -63,9 +63,9 @@ export class AuthService {
     };
   }
 
-  async me(id: number): Promise<User> {
+  async me(id: number): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new UnauthorizedException(); // the account was deleted after login
-    return user;
+    return toPublicUser(user);
   }
 }
