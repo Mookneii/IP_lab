@@ -41,9 +41,41 @@ describe("EventDetailPage", () => {
     expect(w.find("form").exists()).toBe(false);
   });
 
-  // TODO B1: write these tests (replace it.todo with it). openEvent() above does the setup.
-  it.todo("a full event shows no form, even when logged in");
-  it.todo("booking sends only the seats, then shows My bookings");
-  it.todo("shows the API's message when the booking is refused (409), and stays on the page");
-  it.todo("a missing event shows the error with a retry button");
+  it("a full event shows no form, even when logged in", async () => {
+    const { w } = await openEvent({ "GET /events/2": { ...gitWorkshop, capacity: 27 } }, { loggedIn: true });
+    expect(w.text()).toContain("This event is full.");
+    expect(w.find("form").exists()).toBe(false);
+  });
+
+  it("booking sends only the seats, then shows My bookings", async () => {
+    const { w, router, calls } = await openEvent({
+      "GET /events/2": gitWorkshop,
+      "POST /events/2/bookings": { id: 10, eventId: 2, userId: dara.id, seats: 2 },
+      "GET /bookings": [{ id: 10, eventId: 2, userId: dara.id, seats: 2 }],
+    }, { loggedIn: true });
+    w.find('input[name="seats"]').setValue("2");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(calls.find(c => c.method === "POST" && c.path === "/events/2/bookings")?.body).toEqual({ seats: 2 });
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("my-bookings"));
+    await flushPromises();
+    expect(w.find("h1").text()).toBe("My bookings");
+  });
+
+  it("shows the API's message when the booking is refused (409), and stays on the page", async () => {
+    const { w } = await openEvent({ "GET /events/2": gitWorkshop, "POST /events/2/bookings": apiError(409, "Not enough seats left.") }, { loggedIn: true });
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(w.find('[role="alert"]').text()).toBe("Not enough seats left.");
+    expect(w.find("h1").text()).toBe("Git Workshop");
+  });
+
+  it("a missing event shows the error with a retry button", async () => {
+    const { w, calls } = await openEvent({ "GET /events/2": 404 });
+    expect(w.text()).toContain("Error 404");
+    await w.get("button").trigger("click");
+    await flushPromises();
+    expect(calls.filter(c => c.method === "GET" && c.path === "/events/2")).toHaveLength(2);
+    expect(w.find("button").exists()).toBe(true);
+  });
 });
