@@ -5,13 +5,17 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseFilePipeBuilder,
   ParseIntPipe,
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { EventsService } from './events.service.js';
 import { CreateEventDto } from './dto/create-event.dto.js';
 import { UpdateEventDto } from './dto/update-event.dto.js';
@@ -72,9 +76,40 @@ export class EventsController {
     await this.events.remove(id, user);
   }
 
-  // TODO B1: POST /events/:id/image, for the event's own organiser.
-  // - FileInterceptor('image') with limits: at most 1 file of MAX_IMAGE_BYTES (larger: 413)
-  // - @UploadedFile() with a ParseFilePipeBuilder that only accepts PNG, JPEG and WebP
-  // - then this.events.setImage(id, file, user)
-  // Add @ApiConsumes('multipart/form-data') and @ApiBody so /docs shows a file picker.
+  // Upload a picture for one event. Order of events for a request:
+  //   guards (401 / 403 by role) -> interceptor (Multer reads the body, 413 if too big)
+  //   -> pipes (id, then the file's type: 400) -> handler -> service (404 / 403 not yours)
+  @Post(':id/image')
+  @ApiBearerAuth()
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['image'],
+      properties: { image: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(['ORGANISER'])
+  @UseInterceptors(
+    FileInterceptor('image', {
+      // Multer keeps the file in memory (file.buffer), so the size limit also
+      // protects the server's RAM. Over the limit: 413 Payload Too Large.
+      limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
+    }),
+  )
+  uploadImage(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile(
+      new ParseFilePipeBuilder()
+        // Looks at the first bytes of the file (its "magic number"), not at
+        // the file name or the Content-Type header: both are chosen by the client.
+        .addFileTypeValidator({ fileType: /^image\/(png|jpeg|webp)$/ })
+        .build({ errorHttpStatusCode: 400 }),
+    )
+    file: Express.Multer.File,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.events.setImage(id, file, user);
+  }
 }

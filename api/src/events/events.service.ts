@@ -20,26 +20,46 @@ export class EventsService {
     private readonly prisma: PrismaService,
     private readonly images: ImageStorage,
   ) {}
+ 
+async findAll(query: ListEventsQuery = {}): Promise<Page<Event>> {
+  const search = query.search?.trim();
 
-  async findAll(query: ListEventsQuery = {}): Promise<Page<Event>> {
-    const search = query.search?.trim();
-    const where: Prisma.EventWhereInput = {
-      category: query.category,
-      ...(search && {
-        OR: [
-          { title: { contains: search, mode: 'insensitive' } },
-          { location: { contains: search, mode: 'insensitive' } },
-        ],
-      }),
-    };
-    // TODO A2: one page, sorted as asked (with id as a tie-breaker), and the
-    // total number of matching events. Run findMany and count in one $transaction.
-    const items = await this.prisma.event.findMany({
+  const where: Prisma.EventWhereInput = {
+    category: query.category,
+    ...(search && {
+      OR: [
+        { title: { contains: search, mode: 'insensitive' } },
+        { location: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
+  };
+
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 10;
+  const sort = query.sort ?? 'startsAt';
+  const order = query.order ?? 'asc';
+
+  const [items, total] = await this.prisma.$transaction([
+    this.prisma.event.findMany({
       where,
-      orderBy: { startsAt: 'asc' },
-    });
-    return { items, total: items.length, page: 1, pageSize: items.length };
-  }
+      orderBy: [
+        { [sort]: order },
+        { id: 'asc' },
+      ],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    this.prisma.event.count({ where }),
+  ]);
+
+  return {
+    items,
+    total,
+    page,
+    pageSize,
+  };
+}
+
 
   async findOne(id: number): Promise<Event> {
     const event = await this.prisma.event.findUnique({ where: { id } });
