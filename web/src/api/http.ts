@@ -39,15 +39,19 @@ export function apiUrl(path: string): string {
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(BASE_URL + path, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        // Send the token with every request once logged in
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...init.headers,
-      },
-    });
+   res = await fetch(BASE_URL + path, {
+  ...init,
+  headers: {
+    // FormData must set its own Content-Type and multipart boundary.
+    ...(typeof FormData !== "undefined" && init.body instanceof FormData
+      ? {}
+      : { "Content-Type": "application/json" }),
+
+    // Send the token with every request once logged in.
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...init.headers,
+  },
+});
   } catch {
     // fetch only rejects when there is no response at all
     throw new ApiError(0, "Cannot reach the server. Is it running?");
