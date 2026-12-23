@@ -34,22 +34,27 @@ export class RealtimeGateway implements OnGatewayConnection {
   //   io(url, { auth: { token } })
   // also joins its own room, "user:<id>", for personal notifications.
   async handleConnection(client: Socket): Promise<void> {
-    // TODO A1: read the token from client.handshake.auth.token. If it is a string,
-    // verify it with this.jwt.verifyAsync<JwtPayload>() and join the room `user:<sub>`.
-    // A missing or invalid token: stay connected as anonymous (log a warning).
-    void client;
+    const token = client.handshake.auth?.token;
+
+    if (typeof token !== 'string') {
+      this.logger.warn('Client connected anonymously');
+      return;
+    }
+
+    try {
+      const payload = await this.jwt.verifyAsync<JwtPayload>(token);
+      await client.join(`user:${payload.sub}`);
+    } catch {
+      this.logger.warn('Invalid token. Client connected anonymously');
+    }
   }
 
   // To every connected browser: the list and the detail page update the count
   seatsChanged(message: SeatsMessage): void {
-    // TODO A2: send 'seats' to every connected client
-    void message;
-  }
+  this.server.emit('seats', message);
+}
 
-  // Only to one user's browsers (all their tabs and devices)
-  notify(userId: number, notification: Notification): void {
-    // TODO A2: send 'notification' to the room of this user only
-    void userId;
-    void notification;
-  }
+notify(userId: number, notification: Notification): void {
+  this.server.to(`user:${userId}`).emit('notification', notification);
+}
 }
