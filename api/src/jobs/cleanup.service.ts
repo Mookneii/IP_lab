@@ -11,6 +11,10 @@ const MINUTE = 60 * 1000;
 // Every minute, remove the jobs that finished more than KEEP_FINISHED_MINUTES ago.
 @Injectable()
 export class CleanupService {
+  @Cron(CronExpression.EVERY_MINUTE)
+  handleCleanup(): void {
+    this.removeFinished(new Date());
+  }
   private readonly logger = new Logger(CleanupService.name);
 
   constructor(
@@ -25,8 +29,23 @@ export class CleanupService {
   //    finishedAt is at or before the cutoff; store.remove() announces "removed"
   //  - log how many were removed (only when there were some) and return that number
   // "now" is a parameter so a test can choose the time. @Cron calls it with none.
-  removeFinished(now = new Date()): number {
-    void now;
-    return 0;
+  removeFinished(now: Date): number {
+    const keepMinutes = this.options.keepFinishedMinutes;
+    const cutoff = now.getTime() - keepMinutes * 60 * 1000;
+
+    let removed = 0;
+
+    for (const job of this.store.all()) {
+      if (
+        (job.status === 'done' || job.status === 'failed') &&
+        job.finishedAt &&
+        new Date(job.finishedAt).getTime() <= cutoff
+      ) {
+        this.store.remove(job.id);
+        removed++;
+      }
+    }
+
+    return removed;
   }
 }

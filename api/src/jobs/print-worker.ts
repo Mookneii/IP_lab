@@ -19,74 +19,70 @@ export class PrintWorker {
 
   // Called after a job is added. It does not wait for the printing:
   // the controller answers the request while the worker keeps going.
-  async drain(): Promise<void> {
-  if (this.busy) return;
-
-  this.busy = true;
-
-  try {
-    let job: PrintJob | undefined;
-
-    while ((job = this.store.nextQueued())) {
-      await this.print(job);
-    }
-  } finally {
-    this.busy = false;
+  wake(): void {
+    void this.drain();
   }
-}
+  async drain(): Promise<void> {
+    if (this.busy) return;
 
-  // One job, page by page.
- async print(job: PrintJob): Promise<void> {
-  for (let attempt = 1; attempt <= this.options.maxAttempts; attempt++) {
-    this.store.update(job.id, {
-      status: 'printing',
-      attempts: attempt,
-    });
+    this.busy = true;
 
     try {
-      for (
-        let page = job.printed + 1;
-        page <= job.pages;
-        page++
-      ) {
-        await this.printer.printPage(job, page);
+      let job: PrintJob | undefined;
 
-        this.store.update(job.id, {
-          printed: page,
-        });
+      while ((job = this.store.nextQueued())) {
+        await this.print(job);
       }
+    } finally {
+      this.busy = false;
+    }
+  }
 
+  // One job, page by page.
+  async print(job: PrintJob): Promise<void> {
+    for (let attempt = 1; attempt <= this.options.maxAttempts; attempt++) {
       this.store.update(job.id, {
-        status: 'done',
-        error: null,
-        finishedAt: new Date(),
+        status: 'printing',
+        attempts: attempt,
       });
 
-      return;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error);
+      try {
+        for (let page = job.printed + 1; page <= job.pages; page++) {
+          await this.printer.printPage(job, page);
 
-      if (attempt === this.options.maxAttempts) {
+          this.store.update(job.id, {
+            printed: page,
+          });
+        }
+
         this.store.update(job.id, {
-          status: 'failed',
-          error: message,
+          status: 'done',
+          error: null,
           finishedAt: new Date(),
         });
 
-        this.logger.warn(`Job ${job.id} failed: ${message}`);
         return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+
+        if (attempt === this.options.maxAttempts) {
+          this.store.update(job.id, {
+            status: 'failed',
+            error: message,
+            finishedAt: new Date(),
+          });
+
+          this.logger.warn(`Job ${job.id} failed: ${message}`);
+          return;
+        }
+
+        this.store.update(job.id, {
+          status: 'retrying',
+          error: message,
+        });
+
+        await this.options.sleep(this.options.retryMs * 2 ** (attempt - 1));
       }
-
-      this.store.update(job.id, {
-        status: 'retrying',
-        error: message,
-      });
-
-      await this.options.sleep(
-        this.options.retryMs * 2 ** (attempt - 1),
-      );
     }
   }
-}
 }

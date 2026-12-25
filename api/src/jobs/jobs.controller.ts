@@ -39,6 +39,10 @@ export class JobsController {
   //   @Sse('stream')
   //   stream(): Observable<MessageEvent> { return this.events.stream(); }
   // Put it HERE, before ':id', or "stream" would be read as an id.
+@Sse('stream')
+  stream() {
+    return this.events.stream();
+  }
 
   @Get(':id')
   get(@Param('id', ParseIntPipe) id: number): PrintJob {
@@ -46,6 +50,7 @@ export class JobsController {
     if (!job) throw new NotFoundException(`No print job ${id}`);
     return job;
   }
+  
 
   // TODO A1: this answers 201 Created and nothing is ever printed. Change it so that it:
   //  - answers 202 Accepted (@HttpCode(202)): "I have your job, it is not done yet"
@@ -56,24 +61,25 @@ export class JobsController {
   //  - returns a copy of the job, { ...job }, made BEFORE the worker wakes: the worker
   //    starts at once and changes the job, but this answer must still say "queued"
   @Post()
-@HttpCode(202)
-create(
-  @Body() dto: CreateJobDto,
-  @Res({ passthrough: true }) res: Response,
-): PrintJob {
-  const job = this.store.add(dto.fileName, dto.pages);
+  @HttpCode(202)
+  create(
+    @Body() dto: CreateJobDto,
+    @Res({ passthrough: true }) res: Response,
+  ): PrintJob {
+    const job = this.store.add(dto.fileName, dto.pages);
 
-  res.location(`/jobs/${job.id}`);
+    res.location(`/jobs/${job.id}`);
 
-  const response = { ...job };
+    const response = { ...job };
 
-  this.worker.wake();
+    this.worker.wake();
 
-  return response;
-}
+    return response;
+  }
 
   // TODO F (stretch): DELETE /jobs/:id cancels a job that has not started printing.
   //  204 No Content if it is queued (this.store.remove(id)); 404 if there is no such job;
   //  409 Conflict (ConflictException) if it is printing, retrying, done or failed.
   //  The Cancel button in the Vue app already calls this route.
+ 
 }
