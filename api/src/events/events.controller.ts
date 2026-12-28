@@ -14,6 +14,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { Revalidate } from '../common/cache-control.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { EventsService } from './events.service.js';
@@ -34,11 +35,13 @@ export class EventsController {
   constructor(private readonly events: EventsService) {}
 
   @Get()
+  @Revalidate()
   findAll(@Query() query: ListEventsQuery) {
     return this.events.findAll(query);
   }
 
   @Get(':id')
+  @Revalidate()
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.events.findOne(id);
   }

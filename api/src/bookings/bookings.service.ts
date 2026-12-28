@@ -25,20 +25,20 @@ export class BookingsService {
   // TODO P1: this works, but how many queries does it send for 10 bookings?
   // Turn on query logging (see the handout) and count. Then make it one query.
   async findMine(user: AuthUser) {
-    const bookings = await this.prisma.booking.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
-    });
-    const result = [];
-    for (const booking of bookings) {
-      const event = await this.prisma.event.findUnique({
-        where: { id: booking.eventId },
-        select: { id: true, title: true, startsAt: true },
-      });
-      result.push({ ...booking, event });
-    }
-    return result;
-  }
+  return this.prisma.booking.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      event: {
+        select: {
+          id: true,
+          title: true,
+          startsAt: true,
+        },
+      },
+    },
+  });
+}
 
   async findOne(id: number, user: AuthUser): Promise<Booking> {
     return this.findOwned(id, user);

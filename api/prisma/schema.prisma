@@ -51,9 +51,10 @@ model Event {
   organiserId Int
   organiser   User      @relation(fields: [organiserId], references: [id])
 
-  @@index([startsAt])
-  // TODO P4: run `npm run db:seed-many`, then EXPLAIN ANALYZE the queries in the
-  // handout. Add the indexes the slow ones need, and a migration for them.
+ @@index([startsAt])
+ @@index([category])
+ @@index([title, id])
+ @@index([organiserId])
 }
 
 model Booking {
