@@ -35,16 +35,17 @@ export class BooksService {
     )!;
 
     // Query 2: one page of books
-    const rows = this.db.all<Omit<BookRow, 'authorName'>>(
-      `SELECT b.id, b.title, b.genre, b.year, b.authorId
-       FROM books b
-       ${whereSql}
-       ORDER BY b.title, b.id
-       LIMIT ? OFFSET ?`,
-      ...params,
-      pageSize,
-      (page - 1) * pageSize,
-    );
+    const rows = this.db.all<BookRow>(
+  `SELECT b.id, b.title, b.genre, b.year, b.authorId, a.name AS authorName
+   FROM books b
+   JOIN authors a ON a.id = b.authorId
+   ${whereSql}
+   ORDER BY b.title, b.id
+   LIMIT ? OFFSET ?`,
+  ...params,
+  pageSize,
+  (page - 1) * pageSize,
+);
 
     // TODO B1: the N+1 problem. The loop below sends one more query for EACH book:
     // a page of 12 books = 1 + 1 + 12 = 14 queries. Make it 2 queries in all:
@@ -53,13 +54,7 @@ export class BooksService {
     //   2. Change the type Omit<BookRow, 'authorName'> to BookRow.
     //   3. Replace the whole loop below with: const items = rows.map(toBookSummary);
     //      (findOne() further down already uses the same JOIN: look at it.)
-    const items = rows.map((row) => {
-      const author = this.db.get<{ name: string }>(
-        'SELECT name FROM authors WHERE id = ?',
-        row.authorId,
-      )!;
-      return toBookSummary({ ...row, authorName: author.name });
-    });
+    const items = rows.map(toBookSummary);
 
     return { items, total, page, pageSize };
   }
